@@ -9,6 +9,8 @@ from pathlib import Path
 
 import duckdb
 
+from . import history as history_store
+from . import html_report
 from .config import ConfigError, Reconciliation
 from .engine import run
 from .profiling import anomalies, profile_table
@@ -24,6 +26,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     con = _connect(args.database)
     try:
         result = run(con, spec)
+        # Recorded before any report is written, so the trend is never missing a
+        # run just because a report path was unwritable.
+        if not args.no_history:
+            history_store.record(con, result)
+        trend = history_store.trend(con, result.name)
     finally:
         con.close()
 
@@ -34,6 +41,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(markdown(result))
         print(f"  break report -> {path}\n")
+
+    if args.html:
+        path = Path(args.html)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(html_report.render(result, trend))
+        print(f"  exception report -> {path}\n")
 
     if args.json:
         path = Path(args.json)
@@ -97,7 +110,9 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("spec", help="path to the reconciliation YAML")
     p_run.add_argument("--database", default="data/ledger.duckdb")
     p_run.add_argument("--report", help="write a Markdown break report here")
+    p_run.add_argument("--html", help="write a self-contained HTML exception report here")
     p_run.add_argument("--json", help="write machine-readable results here")
+    p_run.add_argument("--no-history", action="store_true", help="do not record this run in the trend")
     p_run.set_defaults(func=cmd_run)
 
     p_profile = sub.add_parser("profile", help="profile a table, view or SELECT")

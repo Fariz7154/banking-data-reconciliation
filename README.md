@@ -126,6 +126,42 @@ no fewer:
 An engine that finds every planted break is easy. One that finds every planted
 break *and* stays silent about the 325 rounding differences is the useful one.
 
+## The exception report
+
+The Markdown report is for a ticket. `--html` writes the one a controller
+actually clears from: a single self-contained file with the break table
+filterable by type, the checks, the control totals, and the trend.
+
+It reaches for nothing over the network — no CDN, no webfont, no chart library —
+because it has to open from an email attachment on a locked-down bank laptop.
+The trend line is hand-drawn SVG for exactly that reason, and there is a test
+asserting no external request ever creeps in.
+
+```bash
+recon run recon/gl_vs_subledger.yml --html reports/exceptions.html
+```
+
+## Why a single run is not enough
+
+A reconciliation tells you whether today tied out. It cannot tell you the break
+rate has tripled over five runs while staying comfortably inside tolerance —
+which is the shape most control failures actually have. **They degrade before
+they breach, and the breach is the last thing that happens, not the first.**
+
+So every run is appended to `recon_run_history`, and the report leads with the
+trend against the tolerance line. When the recent runs are materially worse than
+the earlier ones, the report says so in words:
+
+> **This control is degrading.** The break rate over the last three runs is
+> materially worse than the runs before them, whether or not it has breached
+> tolerance yet.
+
+The detection is deliberately crude — the mean of the last three runs against
+the mean of everything before. A drifting control does not need a change-point
+algorithm to be noticed; it needs someone to have looked. `test_history.py`
+asserts it fires while still inside tolerance, stays quiet on a stable control,
+and refuses to call two runs a trend.
+
 ## Profiling
 
 The first question asked of any new feed is what is actually in it. `recon
@@ -153,12 +189,15 @@ A whitespace-only string is a null wearing a disguise — it passes every
 ```bash
 make setup     # venv + duckdb, pyyaml, pytest
 make demo      # seed 20k postings with planted breaks, run the reconciliation
-make test      # 52 tests
+make test      # 79 tests
 make profile   # column profile of the seeded sub-ledger
 ```
 
 ```bash
-recon run recon/gl_vs_subledger.yml --report reports/break_report.md --json reports/summary.json
+recon run recon/gl_vs_subledger.yml \
+  --report reports/break_report.md \
+  --html   reports/exceptions.html \
+  --json   reports/summary.json
 ```
 
 Exit codes: `0` pass, `1` outside tolerance or a failed error-severity check,
@@ -170,13 +209,15 @@ Exit codes: `0` pass, `1` outside tolerance or a failed error-severity check,
 src/recon/
   config.py      YAML parsing, validation, Decimal tolerance arithmetic
   engine.py      full outer join, break classification, control totals, checks
+  history.py     append-only run history and degradation detection
   profiling.py   per-column profile and the anomaly shortlist
   report.py      console summary and Markdown break report
+  html_report.py self-contained HTML exception report with an SVG trend
   seed.py        demo ledger with deliberately planted breaks
   cli.py         recon run / recon profile
 recon/
   gl_vs_subledger.yml    the worked example
-tests/           52 tests
+tests/           79 tests
 ```
 
 ## Notes

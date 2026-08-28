@@ -16,6 +16,7 @@ seed:
 run:
 	$(PY) -m recon.cli run recon/gl_vs_subledger.yml \
 		--report reports/gl_vs_subledger.md \
+		--html reports/exceptions.html \
 		--json reports/summary.json
 
 demo: seed run
