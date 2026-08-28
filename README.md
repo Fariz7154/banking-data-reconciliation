@@ -1,5 +1,7 @@
 # Banking Data Reconciliation
 
+[![ci](https://github.com/Fariz7154/banking-data-reconciliation/actions/workflows/ci.yml/badge.svg)](https://github.com/Fariz7154/banking-data-reconciliation/actions/workflows/ci.yml)
+
 A declarative reconciliation and data quality engine for financial reporting
 datasets. You describe the control in YAML — two SQL sides, the keys that tie
 them, the measures that must agree and the tolerance they must agree within —
