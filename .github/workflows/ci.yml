@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Unit tests
+        run: PYTHONPATH=src pytest tests -q
+      - name: Seed and reconcile
+        run: |
+          PYTHONPATH=src python -m recon.seed --rows 20000
+          # exit 1 is the expected outcome: the demo ledger is out of tolerance
+          PYTHONPATH=src python -m recon.cli run recon/gl_vs_subledger.yml \
+            --report reports/gl_vs_subledger.md && exit 1 || test $? -eq 1
+      - name: Publish the break report
+        uses: actions/upload-artifact@v4
+        with:
+          name: break-report
+          path: reports/

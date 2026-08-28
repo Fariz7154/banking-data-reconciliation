@@ -1,0 +1,78 @@
+name: General ledger vs sub-ledger (monthly close)
+description: >
+  Ties every sub-ledger posting to its general ledger entry for the reporting
+  month. Local-currency amounts carry a one-fils absolute tolerance to absorb
+  differing FX rounding conventions between the two systems; anything larger is
+  a genuine break and is reported by posting reference.
+
+keys: [posting_ref]
+
+source:
+  query: |
+    SELECT posting_ref,
+           posting_date,
+           account_no,
+           product,
+           cost_centre,
+           currency,
+           amount_lcy,
+           amount_fcy
+    FROM subledger_postings
+    WHERE posting_date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31'
+
+target:
+  query: |
+    SELECT posting_ref,
+           posting_date,
+           account_no,
+           product,
+           cost_centre,
+           currency,
+           amount_lcy,
+           amount_fcy
+    FROM gl_entries
+    WHERE posting_date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31'
+
+measures:
+  - column: amount_lcy
+    abs_tolerance: 0.01        # one fils, to absorb FX rounding
+    rel_tolerance: 0.0
+    scale: 2
+  - column: amount_fcy
+    abs_tolerance: 0.01
+    rel_tolerance: 0.0001      # 1bp, for large foreign-currency balances
+    scale: 2
+
+# A run is allowed to carry a small population of known breaks before it is
+# treated as a failure -- month-end always has some. Set from the agreed
+# control threshold, not from whatever last month happened to produce.
+max_break_rate: 0.01
+
+checks:
+  - name: posting_ref_populated
+    side: source
+    expression: posting_ref IS NOT NULL AND trim(posting_ref) <> ''
+    description: Every posting must carry a reference, or it cannot be tied out.
+
+  - name: cost_centre_populated
+    side: source
+    expression: cost_centre IS NOT NULL AND trim(cost_centre) <> ''
+    severity: error
+    description: A blank cost centre passes NOT NULL but breaks segment reporting.
+
+  - name: currency_is_known
+    side: source
+    expression: currency IN ('AED', 'USD', 'EUR', 'GBP')
+
+  - name: posting_date_in_period
+    side: source
+    expression: posting_date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31'
+
+  - name: fcy_present_for_foreign_currency
+    side: source
+    expression: currency = 'AED' OR amount_fcy IS NOT NULL
+    description: A non-AED posting without a foreign-currency amount cannot be revalued.
+
+  - name: gl_amount_populated
+    side: target
+    expression: amount_lcy IS NOT NULL

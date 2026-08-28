@@ -1,0 +1,4 @@
+duckdb>=1.0
+pandas>=2.0
+PyYAML>=6.0
+pytest>=8.0
